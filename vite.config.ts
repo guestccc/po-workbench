@@ -27,6 +27,23 @@ export default defineConfig({
     globals: true,
     setupFiles: './src/test/setup.ts',
     css: false,
+    alias: [
+      {
+        // 包根导入在 Node 条件下会命中 index.mjs → 再 import CJS 的 lib/index.js，
+        // 而 lib 内部 require 了 @ant-design/colors 的 ESM 文件，Node 直接报互操作错误。
+        // 测试统一改用与浏览器构建一致的 ESM 入口。
+        find: /^@ant-design\/icons$/,
+        replacement: fileURLToPath(
+          new URL('./node_modules/@ant-design/icons/es/index.js', import.meta.url),
+        ),
+      },
+    ],
+    server: {
+      deps: {
+        // 让 Vite 转换这些带 ESM/CJS 混合结构的包，避免 Node 原生加载报错。
+        inline: ['@ant-design/icons', '@ant-design/colors'],
+      },
+    },
   },
   build: {
     // antd 单 chunk 约 1.1MB（gzip 后约 350KB），属于该依赖正常体积，放宽告警阈值

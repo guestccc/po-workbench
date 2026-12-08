@@ -52,6 +52,26 @@ const MODE_LABELS: Record<CollectionMode, string> = {
   incremental: '增量更新',
 }
 
+/**
+ * 列表扫描的进度单位是「页」：目标系统固定 10 单/页，且只有 page 参数有效，
+ * 断点续跑游标也是页号（见 server/dspt/client.ts 的 start 计算）。
+ * 其他通道按「单」计数，因此展示时必须带上单位，避免把页数误读成订单数。
+ */
+const LIST_ORDERS_PER_PAGE = 10
+
+function runUnit(mode: CollectionMode): string {
+  if (mode === 'list_backfill') return '页'
+  // 增量任务先扫列表页、再补详情，total 是「页数 + 订单数」的混合工作量，
+  // 用「项」避免误读成纯订单数。
+  if (mode === 'incremental') return '项'
+  return '单'
+}
+
+/** 仅供展示：按固定 10 单/页把页数折算为订单数（估算值，可能与实际略有出入） */
+function pagesToOrders(pages: number): number {
+  return pages * LIST_ORDERS_PER_PAGE
+}
+
 const STATUS_META: Record<
   CollectionStatus,
   { label: string; color: string }
@@ -264,10 +284,10 @@ export default function CollectionPage() {
       key: 'progress',
       width: 180,
       render: (_, run) => (
-        <Space direction="vertical" size={0} style={{ width: '100%' }}>
+        <Space orientation="vertical" size={0} style={{ width: '100%' }}>
           <Progress percent={runPercent(run)} size="small" status={run.status === 'failed' ? 'exception' : undefined} />
           <Text type="secondary" style={{ fontSize: 12 }}>
-            {formatNumber(run.processed)} / {formatNumber(run.total)}
+            {formatNumber(run.processed)} / {formatNumber(run.total)} {runUnit(run.mode)}
             {run.failed ? ` · 失败 ${run.failed}` : ''}
           </Text>
         </Space>
@@ -376,10 +396,19 @@ export default function CollectionPage() {
             <Col xs={24} md={14}>
               <Flex vertical gap={12}>
                 <Statistic
-                  title="已处理 / 总数"
+                  title={
+                    activeRun.mode === 'list_backfill' ? '已处理 / 总页数' : '已处理 / 总数'
+                  }
                   value={activeRun.processed}
-                  suffix={`/ ${formatNumber(activeRun.total)}`}
+                  suffix={`/ ${formatNumber(activeRun.total)} ${runUnit(activeRun.mode)}`}
                 />
+                {activeRun.mode === 'list_backfill' && activeRun.total > 0 && (
+                  <Text type="secondary">
+                    按 {LIST_ORDERS_PER_PAGE} 单/页折合约{' '}
+                    {formatNumber(pagesToOrders(activeRun.processed))} /{' '}
+                    {formatNumber(pagesToOrders(activeRun.total))} 单
+                  </Text>
+                )}
                 <div>
                   <Text type="secondary">当前阶段：</Text>
                   <Text>{formatText(activeRun.stage)}</Text>
@@ -432,7 +461,7 @@ export default function CollectionPage() {
                     </div>
                   )}
                   <Text type="secondary" style={{ fontSize: 12 }}>
-                    默认从记录的上次页续跑；点击“从头开始”会重置列表游标。
+                    默认从记录的上次页续跑。
                   </Text>
                   <Space wrap>
                     <Button
@@ -443,13 +472,6 @@ export default function CollectionPage() {
                       onClick={() => void startAction('list', () => api.startListBackfill(false))}
                     >
                       开始 / 继续列表扫描
-                    </Button>
-                    <Button
-                      disabled={!hasCookie || busy}
-                      loading={action === 'list-reset'}
-                      onClick={() => void startAction('list-reset', () => api.startListBackfill(true))}
-                    >
-                      从头开始
                     </Button>
                   </Space>
                 </Flex>

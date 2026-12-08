@@ -10,6 +10,7 @@ import OrdersPage from '@/pages/orders'
 import OrderDetailPage from '@/pages/orders/detail'
 import SettingsPage from '@/pages/settings'
 import ExportOrdersModal from '@/components/ExportOrdersModal'
+import { api } from '@/api/client'
 import { ORDER_EXPORT_FIELDS } from '../../shared/export-fields'
 
 const SAMPLE_ORDER = {
@@ -192,6 +193,34 @@ describe('工作台页面冒烟测试', () => {
     // 切到增量通道应看到手动触发说明
     fireEvent.click(screen.getByRole('tab', { name: '④ 增量更新' }))
     expect(await screen.findByText('执行增量更新')).toBeInTheDocument()
+  })
+
+  it('列表扫描任务进度应以页为单位展示，并折算出订单数', async () => {
+    vi.mocked(api.listRuns).mockResolvedValueOnce([
+      {
+        id: 'run-list-1',
+        mode: 'list_backfill',
+        status: 'running',
+        stage: '列表 158/50343',
+        total: 50343,
+        processed: 158,
+        failed: 0,
+        cursor: null,
+        config: {},
+        error: null,
+        startedAt: '2026-12-08T08:04:18.792Z',
+        finishedAt: null,
+        updatedAt: '2026-12-08T08:04:24.851Z',
+      },
+    ])
+    renderWithProviders(<CollectionPage />)
+
+    // 运行中的任务卡片：标题明确单位，并给出按 10 单/页折算的订单数
+    expect(await screen.findByText('已处理 / 总页数')).toBeInTheDocument()
+    expect(await screen.findByText('158 / 50,343 页')).toBeInTheDocument()
+    expect(
+      await screen.findByText(/按 10 单\/页折合约 1,580 \/ 503,430 单/),
+    ).toBeInTheDocument()
   })
 
   it('数据源设置页应展示 Cookie 配置与采集参数', async () => {

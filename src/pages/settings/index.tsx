@@ -212,7 +212,7 @@ export default function SettingsPage() {
               showIcon
               title={login.valid ? '登录态检测通过' : '登录态检测未通过'}
               description={
-                <Space direction="vertical" size={2}>
+                <Space orientation="vertical" size={2}>
                   <Text>{login.message}</Text>
                   <Text type="secondary">
                     检测时间：{formatDateTime(login.checkedAt)}
